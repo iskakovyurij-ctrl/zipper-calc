@@ -1,0 +1,9 @@
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Настройки и временные файлы
+settings.json
+__pycache__/
+*.pyc

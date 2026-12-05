@@ -16,10 +16,10 @@ import tkinter as tk
 from tkinter import messagebox
 
 # ─── Версия приложения. Меняйте при каждом выпуске новой сборки ───
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 
 # ─── URL по умолчанию (можно переопределить через update_config.json) ───
-DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/USER/REPO/main/version.json"
+DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/iskakovyurij-ctrl/zipper-calc/main/version.json"
 
 
 def get_base_dir():

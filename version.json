@@ -1,5 +1,5 @@
 {
-  "version": "1.3.1",
-  "url": "https://github.com/iskakovyurij-ctrl/zipper-calc/releases/download/v1.3.1/ZipperCalc.exe",
-  "notes": "Исправления и улучшения: кнопка заказа своего направления, ссылки на MAX, компактное главное окно."
+  "version": "1.3.2",
+  "url": "https://github.com/iskakovyurij-ctrl/zipper-calc/releases/download/v1.3.2/ZipperCalc.exe",
+  "notes": "Исправлен URL проверки обновлений в собранном exe. Стабильная сборка."
 }

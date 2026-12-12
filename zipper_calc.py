@@ -441,7 +441,7 @@ class SubscriptionDialog(tk.Toplevel):
         if not selected:
             return
         dirs_text = ", ".join(DIRECTIONS[k]["label"] for k in selected)
-        text = (f"Заказ подписки Башмачок:\n"
+        text = (f"Заказ подписки MasterPro:\n"
                 f"  Направления: {dirs_text}\n"
                 f"  Период: {months} мес.\n"
                 f"  Стоимость: {self.total_var.get()}\n")
@@ -508,7 +508,7 @@ class CustomDirectionDialog(tk.Toplevel):
 
     def copy_template(self):
         text = ("Здравствуйте! Хочу заказать разработку направления "
-                "в программе Башмачок.\n\n"
+                "в программе MasterPro.\n\n"
                 "Направление: ____________________\n"
                 "Какие работы/услуги нужно учитывать: ____________________\n"
                 "Пожелания по расчёту: ____________________\n\n"
@@ -790,7 +790,7 @@ class DirectionWindow(tk.Toplevel):
         self.settings = all_settings[direction]
         self.items = []
 
-        self.title(f"Башмачок — {self.label}")
+        self.title(f"MasterPro — {self.label}")
         self.configure(bg=BG_COLOR)
         self.minsize(680, 560)
 
@@ -1079,9 +1079,9 @@ class DirectionWindow(tk.Toplevel):
 
     def _build_invoice_text(self, number, date, client, phone, total):
         sections = self._sections_for_invoice()
-        L = [f"Башмачок · {self.label}", "",
+        L = [f"MasterPro · {self.label}", "",
              f"СЧЁТ НА ОПЛАТУ № {number} от {date}", "",
-             "Исполнитель: ИП Башмачок",
+             "Исполнитель: ИП Ваша компания",
              f"Клиент:      {client or '____________________________'}",
              f"Телефон:     {phone or '____________________________'}", "",
              "=" * 60]
@@ -1135,9 +1135,9 @@ class DirectionWindow(tk.Toplevel):
 </style></head>
 <body>
 <h1>Счёт на оплату</h1>
-<div class="sub">Башмачок · {html_escape(self.label)} · № {number} от {date}</div>
+<div class="sub">"Ваша компания" · {html_escape(self.label)} · № {number} от {date}</div>
 <div class="info">
-  <div><strong>Исполнитель:</strong> ИП Башмачок</div>
+  <div><strong>Исполнитель:</strong> ИП "Ваша компания"</div>
   <div><strong>Клиент:</strong> {client_html}</div>
   <div><strong>Телефон:</strong> {phone_html}</div>
 </div>
@@ -1162,7 +1162,7 @@ class MainMenu:
         self.windows = {}
         self.direction_buttons = {}
 
-        root.title(f"Башмачок v{updater.APP_VERSION}") # Название компании и версия
+        root.title(f"MasterPro v{updater.APP_VERSION}") # Название компании и версия
         root.configure(bg=BG_COLOR)
         root.geometry("460x700") # Размер главного окна
         root.minsize(440, 660)
@@ -1178,7 +1178,7 @@ class MainMenu:
 
         header = ttk.Frame(root, padding=(20, 16, 20, 8))
         header.pack(fill="x")
-        ttk.Label(header, text="Башмачок", font=("", 24, "bold")).pack() # Текст название компании на главном окне
+        ttk.Label(header, text="MasterPro", font=("", 24, "bold")).pack() # Текст название компании на главном окне
         ttk.Label(header, text="Программа для мастерской",
                   foreground="#555555").pack(pady=(2, 0))
 

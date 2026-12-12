@@ -1,5 +1,6 @@
 import os
 import json
+import urllib.parse
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from datetime import datetime
@@ -16,6 +17,31 @@ BG_BUTTON_ACTIVE  = "#D8CCB3"
 FG_COLOR          = "#222222"
 FG_ACCENT         = "#0066cc"
 SEPARATOR_COLOR   = "#AAAAAA"
+
+# ─── Контакты и сайт для оформления подписки ───
+SITE_URL       = ""
+TELEGRAM_URL   = "https://t.me/your_nick"
+MAX_URL        = "https://max.ru/join/C28vrVjtD-SPDDGmW43oH7b2f4hxuOLqXvjHGnoGr-U"
+EMAIL_ADDRESS  = "yurijalex@gmail.com"
+
+FALLBACK_CONTACT_TEXT = ("Свяжитесь с разработчиком удобным способом —\n"
+                          "после оплаты вы получите ключ на email.")
+
+# ─── Тарифы ───
+MONTHS_OPTIONS = [3, 6, 9, 12]
+
+SUBSCRIPTION_PRICES = {
+    "repair":     {3: 1990, 6: 3490, 9: 4990, 12: 5990},
+    "keys":       {3: 1490, 6: 2490, 9: 3490, 12: 4490},
+    "embroidery": {3: 1490, 6: 2490, 9: 3490, 12: 4490},
+}
+
+ALL_THREE_PRICES = {
+    3: 3990,
+    6: 6790,
+    9: 9490,
+    12: 11990,
+}
 
 BASE_DIR      = updater.get_base_dir()
 SETTINGS_FILE = os.path.join(BASE_DIR, "settings.json")
@@ -87,6 +113,13 @@ def setup_styles(root):
     style.configure("TButton", background=BG_BUTTON, foreground=FG_COLOR, borderwidth=1)
     style.map("TButton", background=[("active", BG_BUTTON_ACTIVE)])
     style.configure("TRadiobutton", background=BG_COLOR, foreground=FG_COLOR)
+    style.configure("TCheckbutton", background=BG_COLOR, foreground=FG_COLOR)
+    style.configure("Link.TButton",
+                    background=BG_COLOR, foreground=FG_ACCENT,
+                    borderwidth=0, relief="flat", padding=4)
+    style.map("Link.TButton",
+              background=[("active", BG_COLOR)],
+              foreground=[("active", "#004499")])
     style.configure("Treeview", background=BG_INPUT, fieldbackground=BG_INPUT,
                     foreground=FG_COLOR, rowheight=26)
     style.configure("Treeview.Heading", background=BG_BUTTON, foreground=FG_COLOR)
@@ -96,6 +129,7 @@ def setup_styles(root):
     style.configure("TSeparator", background=SEPARATOR_COLOR)
 
 
+# ─── Работа с настройками ───
 def _migrate_old(data):
     if "materials" in data and "works" in data and "services" in data:
         data["repair"] = {
@@ -183,6 +217,312 @@ def item_sum(item):
     return item["qty"] * item["price"]
 
 
+# ─── Открытие ссылок ───
+def open_url(url: str):
+    if not url:
+        return
+    try:
+        webbrowser.open(url)
+    except Exception as e:
+        messagebox.showerror("Ошибка", f"Не удалось открыть ссылку:\n{e}")
+
+
+def has_link(value: str) -> bool:
+    return bool(value and value.strip())
+
+
+def open_email():
+    if has_link(EMAIL_ADDRESS):
+        open_url(f"mailto:{EMAIL_ADDRESS}")
+
+
+def open_telegram():
+    if has_link(TELEGRAM_URL):
+        open_url(TELEGRAM_URL)
+
+
+def open_max():
+    if has_link(MAX_URL):
+        open_url(MAX_URL)
+
+
+def open_site():
+    if has_link(SITE_URL):
+        open_url(SITE_URL)
+
+
+def build_contact_buttons(parent):
+    buttons = []
+    if has_link(SITE_URL):
+        b = ttk.Button(parent, text="🌐 Сайт", style="Link.TButton", command=open_site)
+        b.pack(side="left", padx=(0, 6))
+        buttons.append(b)
+    if has_link(TELEGRAM_URL):
+        b = ttk.Button(parent, text="✈ Telegram", style="Link.TButton", command=open_telegram)
+        b.pack(side="left", padx=(0, 6))
+        buttons.append(b)
+    if has_link(MAX_URL):
+        b = ttk.Button(parent, text="💬 MAX", style="Link.TButton", command=open_max)
+        b.pack(side="left", padx=(0, 6))
+        buttons.append(b)
+    if has_link(EMAIL_ADDRESS):
+        b = ttk.Button(parent, text="✉ Email", style="Link.TButton", command=open_email)
+        b.pack(side="left", padx=(0, 6))
+        buttons.append(b)
+    return buttons
+
+
+# ─── Окно выбора подписки ───
+class SubscriptionDialog(tk.Toplevel):
+    def __init__(self, master, on_success):
+        super().__init__(master)
+        self.title("Оформление подписки")
+        self.configure(bg=BG_COLOR)
+        self.transient(master)
+        self.grab_set()
+        self.resizable(False, False)
+        self.on_success = on_success
+
+        self.dir_vars = {}
+        for key in ("repair", "keys", "embroidery"):
+            self.dir_vars[key] = tk.BooleanVar(value=False)
+
+        self.months_var = tk.IntVar(value=3)
+        self.total_var = tk.StringVar(value="0 ₽")
+        self.saving_var = tk.StringVar(value="")
+        self.lines_var = tk.StringVar(value="")
+        self.per_month_var = tk.StringVar(value="")
+        self.btn_buy = None
+
+        frm = ttk.Frame(self, padding=16)
+        frm.pack(fill="both", expand=True)
+
+        ttk.Label(frm, text="Выберите направления и период",
+                  font=("", 13, "bold")).pack(anchor="w", pady=(0, 10))
+
+        dir_lf = ttk.LabelFrame(frm, text="Направления", padding=8)
+        dir_lf.pack(fill="x", pady=(0, 10))
+        for key in ("repair", "keys", "embroidery"):
+            ttk.Checkbutton(
+                dir_lf, text=DIRECTIONS[key]["label"],
+                variable=self.dir_vars[key],
+                command=self._update_totals,
+            ).pack(anchor="w", pady=2)
+
+        months_lf = ttk.LabelFrame(frm, text="Период подписки", padding=8)
+        months_lf.pack(fill="x", pady=(0, 10))
+        months_row = ttk.Frame(months_lf)
+        months_row.pack(fill="x")
+        for m in MONTHS_OPTIONS:
+            ttk.Radiobutton(
+                months_row, text=f"{m} мес.",
+                variable=self.months_var, value=m,
+                command=self._update_totals,
+            ).pack(side="left", padx=(0, 12))
+
+        total_lf = ttk.LabelFrame(frm, text="Стоимость", padding=8)
+        total_lf.pack(fill="x", pady=(0, 10))
+
+        tk.Label(total_lf, textvariable=self.lines_var,
+                 bg=BG_COLOR, fg="#333", justify="left", anchor="w"
+                 ).pack(fill="x")
+
+        ttk.Separator(total_lf, orient="horizontal").pack(fill="x", pady=(6, 4))
+
+        total_row = tk.Frame(total_lf, bg=BG_COLOR)
+        total_row.pack(fill="x")
+        tk.Label(total_row, text="ИТОГО:", bg=BG_COLOR, fg=FG_COLOR,
+                 font=("", 12, "bold")).pack(side="left")
+        tk.Label(total_row, textvariable=self.total_var, bg=BG_COLOR,
+                 fg=FG_ACCENT, font=("", 14, "bold")).pack(side="right")
+
+        tk.Label(total_lf, textvariable=self.saving_var, bg=BG_COLOR,
+                 fg="#2e7d32", font=("", 10)).pack(anchor="w", pady=(4, 0))
+        tk.Label(total_lf, textvariable=self.per_month_var, bg=BG_COLOR,
+                 fg="#666", font=("", 9)).pack(anchor="w")
+
+        contact_lf = ttk.LabelFrame(frm, text="Связаться и оплатить", padding=8)
+        contact_lf.pack(fill="x", pady=(0, 10))
+
+        contact_row = tk.Frame(contact_lf, bg=BG_COLOR)
+        contact_row.pack(fill="x")
+
+        any_link = False
+        if has_link(SITE_URL):
+            ttk.Button(contact_row, text="🌐 Перейти на сайт",
+                       command=open_site).pack(side="left", padx=(0, 6))
+            any_link = True
+        if has_link(TELEGRAM_URL):
+            ttk.Button(contact_row, text="✈ Написать в Telegram",
+                       command=open_telegram).pack(side="left", padx=(0, 6))
+            any_link = True
+        if has_link(MAX_URL):
+            ttk.Button(contact_row, text="💬 Написать в MAX",
+                       command=open_max).pack(side="left", padx=(0, 6))
+            any_link = True
+        if has_link(EMAIL_ADDRESS):
+            ttk.Button(contact_row, text="✉ Написать на email",
+                       command=open_email).pack(side="left", padx=(0, 6))
+            any_link = True
+
+        if not any_link:
+            tk.Label(contact_lf, text=FALLBACK_CONTACT_TEXT,
+                     bg=BG_COLOR, fg="#555", justify="left"
+                     ).pack(anchor="w")
+
+        tk.Label(contact_lf,
+                 text="После оплаты вы получите ключ — введите его через "
+                      "кнопку «У меня уже есть ключ».",
+                 bg=BG_COLOR, fg="#555", font=("", 9), justify="left"
+                 ).pack(anchor="w", pady=(6, 0))
+
+        btns = ttk.Frame(frm)
+        btns.pack(fill="x", pady=(4, 0))
+        btns.columnconfigure(0, weight=1)
+        btns.columnconfigure(1, weight=1)
+
+        self.btn_buy = ttk.Button(btns, text="Скопировать детали заказа",
+                                    command=self.copy_details)
+        self.btn_buy.grid(row=0, column=0, sticky="ew", padx=(0, 3))
+
+        ttk.Button(btns, text="У меня уже есть ключ",
+                   command=self.have_key).grid(row=0, column=1, sticky="ew", padx=(3, 0))
+
+        ttk.Button(frm, text="Закрыть",
+                   command=self.destroy).pack(fill="x", pady=(6, 0))
+
+        self._update_totals()
+
+    def _selected_dirs(self):
+        return [k for k, v in self.dir_vars.items() if v.get()]
+
+    def _update_totals(self):
+        selected = self._selected_dirs()
+        months = self.months_var.get()
+
+        if not selected:
+            self.lines_var.set("Направления не выбраны.")
+            self.total_var.set("0 ₽")
+            self.saving_var.set("")
+            self.per_month_var.set("")
+            if self.btn_buy is not None:
+                self.btn_buy.state(["disabled"])
+            return
+
+        if self.btn_buy is not None:
+            self.btn_buy.state(["!disabled"])
+
+        if len(selected) == 3:
+            total = ALL_THREE_PRICES[months]
+            full = sum(SUBSCRIPTION_PRICES[k][months] for k in selected)
+            saving = full - total
+            lines = f"Все три направления, {months} мес.\n" \
+                    f"Обычная цена: {fmt_money(full)} ₽"
+            self.lines_var.set(lines)
+            self.total_var.set(f"{fmt_money(total)} ₽")
+            self.saving_var.set(f"Экономия: {fmt_money(saving)} ₽")
+        else:
+            parts = []
+            total = 0
+            for k in selected:
+                p = SUBSCRIPTION_PRICES[k][months]
+                total += p
+                parts.append(f"{DIRECTIONS[k]['label']}, {months} мес. — {fmt_money(p)} ₽")
+            self.lines_var.set("\n".join(parts))
+            self.total_var.set(f"{fmt_money(total)} ₽")
+            self.saving_var.set("")
+
+        per_month = total / months if months else 0
+        self.per_month_var.set(f"≈ {fmt_money(per_month)} ₽ в месяц")
+
+    def copy_details(self):
+        selected = self._selected_dirs()
+        months = self.months_var.get()
+        if not selected:
+            return
+        dirs_text = ", ".join(DIRECTIONS[k]["label"] for k in selected)
+        text = (f"Заказ подписки Башмачок:\n"
+                f"  Направления: {dirs_text}\n"
+                f"  Период: {months} мес.\n"
+                f"  Стоимость: {self.total_var.get()}\n")
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(text)
+            messagebox.showinfo("Готово",
+                                 "Детали заказа скопированы в буфер обмена.\n"
+                                 "Вставьте их в чат при обращении к разработчику.",
+                                 parent=self)
+        except Exception as e:
+            messagebox.showerror("Ошибка", str(e), parent=self)
+
+    def have_key(self):
+        self.destroy()
+        ActivationDialog(self.master, on_success=self.on_success)
+
+# ─── Диалог заказа своего направления ───
+class CustomDirectionDialog(tk.Toplevel):
+    def __init__(self, master):
+        super().__init__(master)
+        self.title("Заказ своего направления")
+        self.configure(bg=BG_COLOR)
+        self.transient(master)
+        self.grab_set()
+        self.resizable(False, False)
+
+        frm = ttk.Frame(self, padding=20)
+        frm.pack(fill="both", expand=True)
+
+        ttk.Label(frm, text="Нужно своё направление?",
+                  font=("", 14, "bold")).pack(anchor="w", pady=(0, 8))
+
+        tk.Label(
+            frm,
+            text=("Программа поддерживает три стандартных направления:\n"
+                  "ремонт обуви, дубликаты ключей, вышивка.\n\n"
+                  "Если у вас есть другое направление (например, ремонт\n"
+                  "сумок, мебель, шторы, швейные работы) — мы можем\n"
+                  "разработать его под вас: с собственным прайсом,\n"
+                  "расчётом и счётом.\n\n"
+                  "Свяжитесь с нами, чтобы обсудить детали и сроки."),
+            bg=BG_COLOR, fg="#333", justify="left", anchor="w",
+            wraplength=440,
+        ).pack(fill="x", pady=(0, 12))
+
+        # Кнопки связи
+        contact_lf = ttk.LabelFrame(frm, text="Связаться", padding=8)
+        contact_lf.pack(fill="x", pady=(0, 10))
+
+        contact_row = tk.Frame(contact_lf, bg=BG_COLOR)
+        contact_row.pack(fill="x")
+        btns = build_contact_buttons(contact_row)
+        if not btns:
+            tk.Label(contact_lf, text=FALLBACK_CONTACT_TEXT,
+                     bg=BG_COLOR, fg="#555", justify="left"
+                     ).pack(anchor="w")
+
+        # Копировать шаблон
+        ttk.Button(frm, text="Скопировать шаблон сообщения",
+                   command=self.copy_template).pack(fill="x", pady=(0, 6))
+
+        ttk.Button(frm, text="Закрыть", command=self.destroy).pack(fill="x")
+
+    def copy_template(self):
+        text = ("Здравствуйте! Хочу заказать разработку направления "
+                "в программе Башмачок.\n\n"
+                "Направление: ____________________\n"
+                "Какие работы/услуги нужно учитывать: ____________________\n"
+                "Пожелания по расчёту: ____________________\n\n"
+                "Свяжитесь со мной, пожалуйста.")
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(text)
+            messagebox.showinfo("Готово",
+                                 "Шаблон сообщения скопирован.\n"
+                                 "Вставьте его в чат или на email.",
+                                 parent=self)
+        except Exception as e:
+            messagebox.showerror("Ошибка", str(e), parent=self)
+
 # ─── Диалог активации paid-ключа ───
 class ActivationDialog(tk.Toplevel):
     def __init__(self, master, on_success):
@@ -201,9 +541,8 @@ class ActivationDialog(tk.Toplevel):
                   font=("", 14, "bold")).pack(pady=(0, 8))
         ttk.Label(
             frm,
-            text=("Ключ вы получили на сайте после оплаты подписки.\n"
-                  "Ключ содержит направления и срок действия.\n"
-                  "Если ключа нет — оформите подписку на сайте."),
+            text=("Ключ вы получили после оплаты подписки.\n"
+                  "Ключ содержит направления и срок действия."),
             foreground="#555555", justify="center",
         ).pack(pady=(0, 14))
 
@@ -823,24 +1162,23 @@ class MainMenu:
         self.windows = {}
         self.direction_buttons = {}
 
-        root.title(f"Башмачок v{updater.APP_VERSION}")
+        root.title(f"Башмачок v{updater.APP_VERSION}") # Название компании и версия
         root.configure(bg=BG_COLOR)
-        root.geometry("460x620")
-        root.resizable(False, False)
+        root.geometry("460x700") # Размер главного окна
+        root.minsize(440, 660)
 
-        # Баннер статуса лицензии
         self.banner = tk.Frame(root, pady=10)
         self.banner.pack(fill="x")
         self.banner_label = tk.Label(self.banner, text="", bg=self.banner["bg"],
-                                     fg="#222", wraplength=320, justify="left",
+                                     fg="#222", wraplength=340, justify="left",
                                      anchor="w")
         self.banner_label.pack(side="left", padx=10, fill="x", expand=True)
-        self.banner_btn = tk.Button(self.banner, text="", command=self.open_activation)
+        self.banner_btn = tk.Button(self.banner, text="", command=self.open_subscription_dialog)
         self.banner_btn.pack(side="right", padx=10)
 
         header = ttk.Frame(root, padding=(20, 16, 20, 8))
         header.pack(fill="x")
-        ttk.Label(header, text="Башмачок", font=("", 24, "bold")).pack()
+        ttk.Label(header, text="Башмачок", font=("", 24, "bold")).pack() # Текст название компании на главном окне
         ttk.Label(header, text="Программа для мастерской",
                   foreground="#555555").pack(pady=(2, 0))
 
@@ -852,12 +1190,30 @@ class MainMenu:
         btns.pack(fill="x")
         for key in ["repair", "keys", "embroidery"]:
             label = DIRECTIONS[key]["label"]
-            btn = ttk.Button(btns, text=label, width=32,
+            btn = ttk.Button(btns, text=label, width=34,
                              command=lambda k=key: self.open_direction(k))
             btn.pack(pady=8, fill="x", ipady=6)
             self.direction_buttons[key] = btn
 
-        footer = ttk.Frame(root, padding=(20, 20, 20, 20))
+        prices_btn = ttk.Frame(root, padding=(40, 10, 40, 0))
+        prices_btn.pack(fill="x")
+        ttk.Button(prices_btn, text="Тарифы и оформление подписки",
+                   command=self.open_subscription_dialog
+                   ).pack(fill="x", ipady=4)
+        ttk.Button(prices_btn, text="Заказать своё направление",
+                   command=self.open_custom_direction_dialog
+                   ).pack(fill="x", ipady=4, pady=(6, 0))
+
+        contacts_row = tk.Frame(root, bg=BG_COLOR)
+        contacts_row.pack(fill="x", padx=40, pady=(12, 0))
+        tk.Label(contacts_row, text="Связаться:", bg=BG_COLOR,
+                 fg="#555", font=("", 9)).pack(side="left", padx=(0, 8))
+        contact_btns = build_contact_buttons(contacts_row)
+        if not contact_btns:
+            tk.Label(contacts_row, text="(контакты не настроены)",
+                     bg=BG_COLOR, fg="#999", font=("", 9)).pack(side="left")
+
+        footer = ttk.Frame(root, padding=(20, 16, 20, 20))
         footer.pack(fill="x", side="bottom")
         ttk.Button(footer, text="Проверить обновления",
                    command=lambda: updater.check_async(self.root, silent=False)
@@ -882,6 +1238,7 @@ class MainMenu:
             text = (f"Пробный период: осталось {status['days_left']} дн.\n"
                     f"Доступны все направления.")
             btn_text = "Купить подписку"
+            cmd = self.open_subscription_dialog
         elif state == "paid":
             bg = "#DFF5D8"
             lines = [status["message"] + "."]
@@ -891,35 +1248,44 @@ class MainMenu:
                 lines.append("По договоренности: " + ", ".join(custom))
             text = "\n".join(lines)
             btn_text = "Продлить"
+            cmd = self.open_subscription_dialog
         elif state == "trial_expired":
             bg = "#FFE6CC"
             text = "Пробный период истёк. Оформите подписку."
             btn_text = "Купить"
+            cmd = self.open_subscription_dialog
         elif state == "paid_expired":
             bg = "#FFE6CC"
             text = f"{status['message']}. Продлите подписку."
             btn_text = "Продлить"
+            cmd = self.open_subscription_dialog
         elif state == "inactive":
             bg = "#FFCCCC"
             text = "Программа не активирована."
             btn_text = "Активировать"
+            cmd = self.open_activation
         else:
             bg = "#FFCCCC"
             text = status.get("message", "Ошибка лицензии")
             btn_text = "Ввести ключ"
+            cmd = self.open_activation
 
         self.banner.configure(bg=bg)
         self.banner_label.configure(bg=bg, text=text)
-        self.banner_btn.configure(bg=bg, text=btn_text,
-                                   command=self.open_activation)
+        self.banner_btn.configure(bg=bg, text=btn_text, command=cmd)
 
-        # Пометки на кнопках направлений
         for key, btn in self.direction_buttons.items():
             base_label = DIRECTIONS[key]["label"]
             if state in ("trial", "paid") and (key in dirs or state == "trial"):
                 btn.configure(text=base_label)
             else:
                 btn.configure(text=f"{base_label}  (требуется подписка)")
+
+    def open_subscription_dialog(self):
+        SubscriptionDialog(self.root, on_success=self.refresh_banner)
+    
+    def open_custom_direction_dialog(self):
+        CustomDirectionDialog(self.root)
 
     def open_activation(self):
         ActivationDialog(self.root, on_success=self.refresh_banner)

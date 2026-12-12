@@ -19,8 +19,9 @@ except ImportError:
 
 # ═══ СЮДА вставьте публичный ключ из tools/gen_keys.py ═══
 # Пока стоит плейсхолдер — программа работает в dev-режиме (без лицензирования).
-PUBLIC_KEY_PEM = b"""-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAYASzAYLViNw5RYOeMswZx2LEUKweA1aFyeEBL4dEnTw=
+PUBLIC_KEY_PEM = b"""
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAlPifu7GPDtQJv4Rx9wdVUaOfa9isxKuclO5oRQCFs3A=
 -----END PUBLIC KEY-----
 """
 

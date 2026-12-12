@@ -7,3 +7,8 @@ dist/
 settings.json
 __pycache__/
 *.pyc
+private_key.pem
+license.json
+trial.json
+invoice_counter*.txt
+last_client*.json

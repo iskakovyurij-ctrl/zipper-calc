@@ -16,7 +16,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 # ─── Версия приложения. Меняйте при каждом выпуске новой сборки ───
-APP_VERSION = "1.3.2"
+APP_VERSION = "1.3.3"
 
 # ─── URL по умолчанию (можно переопределить через update_config.json) ───
 DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/iskakovyurij-ctrl/zipper-calc/main/version.json"

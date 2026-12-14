@@ -1,0 +1,12 @@
+{
+  "app_title": "MasterPro Петров",
+  "tagline": "Программа для мастерской",
+  "company_name": "ИП Тут будет Ваша компания",
+  "contacts": {
+    "site": "",
+    "telegram": "https://t.me/your_nick",
+    "max": "https://max.ru/join/ваша_ссылка",
+    "email": "info@example.com"
+  },
+  "fallback_contact_text": "Свяжитесь с разработчиком удобным способом —\nпосле оплаты вы получите ключ на email."
+}

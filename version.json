@@ -1,5 +1,5 @@
 {
   "version": "1.3.2",
   "url": "https://github.com/iskakovyurij-ctrl/zipper-calc/releases/download/v1.3.2/ZipperCalc.exe",
-  "notes": "Исправлен URL проверки обновлений в собранном exe. Стабильная сборка."
+  "notes": "Автообновление без ручной замены файла. Режим просмотра при истёкшей подписке."
 }

@@ -44,6 +44,8 @@ BUNDLES = {
     "pair_keys_embroidery":    {"directions": ["keys", "embroidery"], "custom": []},
     "all_three":               {"directions": ["repair", "keys", "embroidery"], "custom": []},
     "custom":                  {"directions": [], "custom": ["__CUSTOM_LABEL__"]},
+    "furniture":               {"directions": [], "custom": ["furniture"]},
+    "curtains":                {"directions": [], "custom": ["curtains"]},
 }
 
 # Цены по наборам и периодам
@@ -106,6 +108,8 @@ def main():
                    help="Файл CSV для сохранения")
     p.add_argument("--key", default=PRIV_PATH,
                    help="Путь к private_key.pem")
+    p.add_argument("--append", action="store_true",
+                   help="Добавить ключи в существующий CSV (не перезаписывать)")
     args = p.parse_args()
 
     if not os.path.exists(args.key):
@@ -159,24 +163,46 @@ def main():
                 })
 
     out_path = os.path.join(PROJECT_ROOT, args.output)
-    with open(out_path, "w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=[
-            "id", "bundle", "period_months", "directions", "custom_directions",
-            "key", "issued_at", "expires_at", "status", "sold_to", "sold_at",
-            "price_rub", "notes"
-        ])
-        writer.writeheader()
-        writer.writerows(rows)
+    fields = ["id", "bundle", "period_months", "directions", "custom_directions",
+              "key", "issued_at", "expires_at", "status", "sold_to", "sold_at",
+              "price_rub", "notes"]
 
-    print(f"Сгенерировано {len(rows)} ключей в {out_path}")
-    print(f"Наборы: {bundle_keys}")
+    # Если режим --append: дочитать существующие и дописать новые
+    if args.append and os.path.exists(out_path):
+        with open(out_path, "r", encoding="utf-8-sig") as f:
+            existing = list(csv.DictReader(f))
+        # перенумеровать id: старые + новые
+        start_id = len(existing) + 1
+        for i, r in enumerate(rows):
+            r["id"] = start_id + i
+        # исключить дубликаты ключей (теоретически)
+        existing_keys = {r.get("key", "") for r in existing}
+        rows = [r for r in rows if r["key"] not in existing_keys]
+        all_rows = existing + rows
+        print(f"Режим --append: старых {len(existing)}, новых {len(rows)}, итого {len(all_rows)}")
+    else:
+        all_rows = rows
+        # Сделать бэкап существующего файла перед перезаписью
+        if os.path.exists(out_path):
+            import shutil
+            backup = out_path + ".backup_" + datetime.now().strftime("%Y%m%d_%H%M%S")
+            shutil.copy2(out_path, backup)
+            print(f"Бэкап существующего файла: {backup}")
+
+    with open(out_path, "w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(all_rows)
+
+    print(f"Сгенерировано {len(all_rows)} ключей в {out_path}")
+    print(f"Наборы в этот запуск: {bundle_keys}")
     print(f"Периоды: {periods}, по {args.count} на каждый")
     print()
-    print("Сводка по наборам:")
+    print("Сводка по наборам (всего в файле):")
     from collections import Counter
-    cnt = Counter(r["bundle"] for r in rows)
-    for b in bundle_keys:
-        print(f"  {b:25s} {cnt[b]:>4d}")
+    cnt = Counter(r["bundle"] for r in all_rows)
+    for b, n in sorted(cnt.items()):
+        print(f"  {b:25s} {n:>4d}")
 
 
 if __name__ == "__main__":

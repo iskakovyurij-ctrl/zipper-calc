@@ -38,11 +38,9 @@ SUBSCRIPTION_PRICES = {
     "repair":     {3: 1990, 6: 3490, 9: 4990, 12: 5990},
     "keys":       {3: 1490, 6: 2490, 9: 3490, 12: 4490},
     "embroidery": {3: 1490, 6: 2490, 9: 3490, 12: 4490},
-    "auto":       {3: 1990, 6: 3490, 9: 4990, 12: 5990},
 }
 
-# Пакетная цена при выборе ВСЕХ направлений из SUBSCRIPTION_PRICES
-ALL_DIRECTIONS_PRICES = {3: 3990, 6: 6790, 9: 9490, 12: 11990}
+ALL_THREE_PRICES = {3: 3990, 6: 6790, 9: 9490, 12: 11990}
 
 BASE_DIR      = updater.get_base_dir()
 SETTINGS_FILE = os.path.join(BASE_DIR, "settings.json")
@@ -97,7 +95,6 @@ DIRECTIONS_BASE = {
     "repair":     {"label": "Ремонт обуви",      "default_material_unit": "см"},
     "keys":       {"label": "Дубликаты ключей",  "default_material_unit": "шт"},
     "embroidery": {"label": "Вышивка",           "default_material_unit": "шт"},
-    "auto":       {"label": "Авто-мастерская",   "default_material_unit": "шт"},
 }
 
 DEFAULT_SETTINGS_BASE = {
@@ -122,55 +119,6 @@ DEFAULT_SETTINGS_BASE = {
                   "Вышивка 5000–10000 стежков": 500,
                   "Вышивка 10000+ стежков": 800},
         "services": {"Разработка макета": 500, "Оцифровка дизайна": 800, "Без услуги": 0},
-    },
-    "auto": {
-        "materials": {
-            "Моторное масло (л)": 600,
-            "Масляный фильтр": 450,
-            "Воздушный фильтр": 550,
-            "Салонный фильтр": 500,
-            "Топливный фильтр": 700,
-            "Свечи зажигания (комплект)": 1200,
-            "Тормозные колодки (передние)": 2500,
-            "Тормозные колодки (задние)": 2200,
-            "Тормозной диск": 3500,
-            "Антифриз (л)": 350,
-            "Тормозная жидкость (л)": 400,
-            "Щетки стеклоочистителя (пара)": 800,
-            "Ремень ГРМ (комплект)": 4500,
-            "Аккумулятор": 6500,
-            "Шины (шт)": 5000,
-            "Без материала": 0,
-        },
-        "works": {
-            "Замена масла в двигателе": 600,
-            "Замена масляного фильтра": 300,
-            "Замена воздушного фильтра": 250,
-            "Замена салонного фильтра": 350,
-            "Замена топливного фильтра": 600,
-            "Замена свечей зажигания": 800,
-            "Замена тормозных колодок (ось)": 1200,
-            "Замена тормозных дисков (ось)": 1800,
-            "Замена антифриза": 900,
-            "Замена тормозной жидкости": 1000,
-            "Замена ремня ГРМ": 3500,
-            "Замена щеток стеклоочистителя": 150,
-            "Замена аккумулятора": 400,
-            "Шиномонтаж (колесо)": 500,
-            "Балансировка (колесо)": 300,
-            "Развал-схождение": 2000,
-            "Диагностика ходовой": 1000,
-            "Компьютерная диагностика": 1200,
-            "Техническое обслуживание (ТО)": 2500,
-        },
-        "services": {
-            "Утилизация старых деталей": 200,
-            "Мойка двигателя": 800,
-            "Подкачка шин": 100,
-            "Хранение сезонных шин (мес.)": 1500,
-            "Эвакуация автомобиля": 3000,
-            "Без услуги": 0,
-        },
     },
 }
 
@@ -381,14 +329,9 @@ def _download_file(url, dest_path, progress_cb=None):
     os.makedirs(os.path.dirname(dest_path), exist_ok=True)
 
     def report(block_num, block_size, total_size):
-        if not progress_cb:
-            return
-        if total_size > 0:
+        if progress_cb and total_size > 0:
             downloaded = block_num * block_size
             progress_cb(min(100, int(downloaded * 100 / total_size)))
-        else:
-            # Сервер не отдал Content-Length — сообщаем UI, что размер неизвестен
-            progress_cb(-1)
 
     urllib.request.urlretrieve(url, dest_path, reporthook=report)
 
@@ -398,13 +341,12 @@ def _apply_update_and_restart(new_exe_path):
         raise RuntimeError("Автообновление работает только для собранного .exe")
     current_exe = os.path.abspath(sys.argv[0])
     bat_path = os.path.join(UPDATE_TEMP, "update.bat")
-    # Порог 500 КБ: защищает от битой/пустой загрузки, но не отсекает UPX-сборки
     bat_content = f"""@echo off
 chcp 65001 >nul
 timeout /t 3 /nobreak >nul
 if not exist "{new_exe_path}" exit /b 1
 for %%A in ("{new_exe_path}") do set SIZE=%%~zA
-if %SIZE% LSS 500000 (
+if %SIZE% LSS 2000000 (
     del /F /Q "{new_exe_path}" >nul 2>&1
     exit /b 1
 )
@@ -427,8 +369,6 @@ class UpdateProgressDialog(tk.Toplevel):
         self.title("Обновление")
         self.configure(bg=BG_COLOR)
         self.transient(master); self.grab_set(); self.resizable(False, False)
-        self._closed = False
-        self.protocol("WM_DELETE_WINDOW", self._on_close)
         frm = ttk.Frame(self, padding=20); frm.pack(fill="both", expand=True)
         ttk.Label(frm, text="Скачивание обновления…",
                   font=("", 13, "bold")).pack(anchor="w", pady=(0, 10))
@@ -439,59 +379,23 @@ class UpdateProgressDialog(tk.Toplevel):
         ttk.Label(frm, textvariable=self.status).pack(anchor="w")
         self.url = url
         self.new_exe = os.path.join(UPDATE_TEMP, "ZipperCalc_new.exe")
-        self._indeterminate_started = False
         threading.Thread(target=self._download, daemon=True).start()
-
-    def _on_close(self):
-        # Пользователь закрыл окно вручную — помечаем и уничтожаем.
-        # Фоновый поток проверит _closed и не будет трогать виджеты.
-        self._closed = True
-        try:
-            self.grab_release()
-        except tk.TclError:
-            pass
-        self.destroy()
-
-    def _safe_after(self, fn, *args):
-        """Вызов self.after из фонового потока с защитой от закрытого окна."""
-        if self._closed:
-            return
-        try:
-            self.after(0, fn, *args)
-        except (tk.TclError, RuntimeError):
-            pass
 
     def _download(self):
         try:
             _download_file(self.url, self.new_exe,
-                           progress_cb=lambda p: self._safe_after(self._update_progress, p))
-            self._safe_after(self._download_done)
+                           progress_cb=lambda p: self.after(0, self._update_progress, p))
+            self.after(0, self._download_done)
         except Exception as e:
-            err = str(e)  # фиксируем значение до конца except — Python 3 удаляет e
-            self._safe_after(lambda msg=err: messagebox.showerror(
-                "Ошибка", f"Не удалось скачать обновление:\n{msg}", parent=self))
-            self._safe_after(self.destroy)
+            self.after(0, lambda: messagebox.showerror(
+                "Ошибка", f"Не удалось скачать обновление:\n{e}", parent=self))
+            self.after(0, self.destroy)
 
     def _update_progress(self, percent):
-        if self._closed:
-            return
-        if percent < 0:
-            if not self._indeterminate_started:
-                self.progress.configure(mode="indeterminate")
-                self.progress.start(15)
-                self._indeterminate_started = True
-                self.status.set("Скачивание…")
-            return
-        if self._indeterminate_started:
-            self.progress.stop()
-            self.progress.configure(mode="determinate")
-            self._indeterminate_started = False
         self.progress["value"] = percent
         self.status.set(f"{percent} %")
 
     def _download_done(self):
-        if self._closed:
-            return
         self.status.set("Готово. Перезапуск…")
         try:
             _apply_update_and_restart(self.new_exe)
@@ -499,35 +403,20 @@ class UpdateProgressDialog(tk.Toplevel):
             messagebox.showerror("Ошибка", str(e), parent=self)
             self.destroy()
             return
-        try:
-            self.master.destroy()
-        except tk.TclError:
-            pass
+        self.master.destroy()
         sys.exit(0)
 
 
 def check_updates_ui(root, silent=True):
     def worker():
-        try:
-            info = updater.fetch_update_info()
-        except Exception as e:
-            err = str(e)  # фиксируем значение до конца except
-            if not silent and root.winfo_exists():
-                root.after(0, lambda msg=err: messagebox.showwarning(
-                    "Обновление",
-                    f"Не удалось проверить обновления:\n{msg}"))
-            return
+        info = updater.fetch_update_info()
         if info is None:
             if not silent and root.winfo_exists():
                 root.after(0, lambda: messagebox.showwarning(
                     "Обновление",
                     "Не удалось проверить обновления.\nПроверьте подключение к интернету."))
             return
-        try:
-            newer = updater.is_newer(info.get("version", "0"), updater.APP_VERSION)
-        except Exception:
-            newer = False
-        if newer:
+        if updater.is_newer(info.get("version", "0"), updater.APP_VERSION):
             if root.winfo_exists():
                 root.after(0, lambda: _show_update_dialog(root, info))
         elif not silent and root.winfo_exists():
@@ -537,17 +426,10 @@ def check_updates_ui(root, silent=True):
 
 
 def _show_update_dialog(root, info):
-    # Если такой диалог уже открыт — не создаём второй
-    for w in root.winfo_children():
-        try:
-            if isinstance(w, tk.Toplevel) and w.title() == "Доступно обновление":
-                w.lift(); w.focus_force(); return
-        except tk.TclError:
-            continue
     dlg = tk.Toplevel(root)
     dlg.title("Доступно обновление")
     dlg.configure(bg=BG_COLOR)
-    dlg.transient(root); dlg.grab_set(); dlg.resizable(False, False)
+    dlg.transient(root); dlg.resizable(False, False)
     frm = ttk.Frame(dlg, padding=20); frm.pack(fill="both", expand=True)
     msg = (f"Текущая версия: {updater.APP_VERSION}\n"
            f"Новая версия:   {info.get('version', '?')}\n")
@@ -567,10 +449,6 @@ def _show_update_dialog(root, info):
                 "Автообновление работает только в собранном .exe.\n"
                 "При запуске из исходников скачайте вручную:\n" + url, parent=dlg)
             return
-        try:
-            dlg.grab_release()
-        except tk.TclError:
-            pass
         dlg.destroy()
         UpdateProgressDialog(root, url)
 
@@ -667,22 +545,18 @@ class SubscriptionDialog(tk.Toplevel):
             if self.btn_buy is not None: self.btn_buy.state(["disabled"])
             return
         if self.btn_buy is not None: self.btn_buy.state(["!disabled"])
-        all_keys = list(SUBSCRIPTION_PRICES.keys())
-        if len(selected) == len(all_keys):
-            total = ALL_DIRECTIONS_PRICES[months]
+        if len(selected) == 3:
+            total = ALL_THREE_PRICES[months]
             full = sum(SUBSCRIPTION_PRICES[k][months] for k in selected)
             saving = full - total
-            self.lines_var.set(
-                f"Все направления ({len(all_keys)} шт.), {months} мес.\n"
-                f"Обычная цена: {fmt_money(full)} ₽")
+            self.lines_var.set(f"Все три направления, {months} мес.\nОбычная цена: {fmt_money(full)} ₽")
             self.total_var.set(f"{fmt_money(total)} ₽")
             self.saving_var.set(f"Экономия: {fmt_money(saving)} ₽")
         else:
             parts = []; total = 0
             for k in selected:
                 p = SUBSCRIPTION_PRICES[k][months]; total += p
-                label = DIRECTIONS_BASE.get(k, {}).get("label", k)
-                parts.append(f"{label}, {months} мес. — {fmt_money(p)} ₽")
+                parts.append(f"{DIRECTIONS[k]['label']}, {months} мес. — {fmt_money(p)} ₽")
             self.lines_var.set("\n".join(parts))
             self.total_var.set(f"{fmt_money(total)} ₽"); self.saving_var.set("")
         per_month = total / months if months else 0
@@ -691,8 +565,7 @@ class SubscriptionDialog(tk.Toplevel):
     def copy_details(self):
         selected = self._selected_dirs(); months = self.months_var.get()
         if not selected: return
-        dirs_text = ", ".join(
-            DIRECTIONS_BASE.get(k, {}).get("label", k) for k in selected)
+        dirs_text = ", ".join(DIRECTIONS[k]["label"] for k in selected)
         text = (f"Заказ подписки {APP_TITLE}:\n  Направления: {dirs_text}\n"
                 f"  Период: {months} мес.\n  Стоимость: {self.total_var.get()}\n")
         try:
@@ -704,10 +577,6 @@ class SubscriptionDialog(tk.Toplevel):
             messagebox.showerror("Ошибка", str(e), parent=self)
 
     def have_key(self):
-        try:
-            self.grab_release()
-        except tk.TclError:
-            pass
         self.destroy()
         ActivationDialog(self.master, on_success=self.on_success)
 
